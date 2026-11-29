@@ -41,6 +41,8 @@ export default function PayslipPage() {
   const [payslips, setPayslips] = useState<PayslipData[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedEmp, setSelectedEmp] = useState<string | null>(null);
+  // 印刷プレビュー（別ウィンドウを使わず、同じ画面内で表示する）
+  const [printView, setPrintView] = useState<{ title: string; label: string; bodies: string } | null>(null);
 
   useEffect(() => {
     if (sessionStorage.getItem('admin_logged_in') !== 'true') {
@@ -136,12 +138,16 @@ export default function PayslipPage() {
     setLoading(false);
   }
 
+  function esc(v: string): string {
+    return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
   function buildPayslipBody(p: PayslipData): string {
     const [y, m] = p.yearMonth.split('-');
     return `
 <h1>給 与 明 細 書</h1>
 <div class="info">
-  <div><strong>${p.employeeName}</strong>${p.employeeNameVi ? ` (${p.employeeNameVi})` : ''} 様</div>
+  <div><strong>${esc(p.employeeName)}</strong>${p.employeeNameVi ? ` (${esc(p.employeeNameVi)})` : ''} 様</div>
   <div>${y}年${parseInt(m)}月分</div>
 </div>
 <div style="text-align:right;font-size:12px;color:#666;">出勤日数: ${p.workDays}日（日勤${p.dayCount} / 夜勤${p.nightCount}）${p.overtimeHours > 0 ? ` / 残業${p.overtimeHours}h` : ''}</div>
@@ -165,7 +171,7 @@ export default function PayslipPage() {
   ${p.japaneseStudyFee > 0 ? `<tr><th>日本語学習費</th><td>${p.japaneseStudyFee.toLocaleString()}</td></tr>` : ''}
   ${p.wifiDeduction > 0 ? `<tr><th>WiFi</th><td>${p.wifiDeduction.toLocaleString()}</td></tr>` : ''}
   ${p.advancePayment > 0 ? `<tr><th>前渡し</th><td>${p.advancePayment.toLocaleString()}</td></tr>` : ''}
-  ${p.fineAmount > 0 ? `<tr><th>罰金${p.fineReason ? `（${p.fineReason}）` : ''}</th><td>${p.fineAmount.toLocaleString()}</td></tr>` : ''}
+  ${p.fineAmount > 0 ? `<tr><th>罰金${p.fineReason ? `（${esc(p.fineReason)}）` : ''}</th><td>${p.fineAmount.toLocaleString()}</td></tr>` : ''}
   ${p.otherDeduction > 0 ? `<tr><th>その他控除</th><td>${p.otherDeduction.toLocaleString()}</td></tr>` : ''}
   <tr class="total-row"><th>控除合計</th><td>-${p.totalDeductions.toLocaleString()}</td></tr>
 </table>
@@ -179,72 +185,74 @@ export default function PayslipPage() {
 </div>`;
   }
 
+  const PRINT_CSS = `
+  .print-root { background: #fff; color: #000; min-height: 100vh; font-family: 'Hiragino Sans', 'Yu Gothic', sans-serif; font-size: 14px; }
+  .print-root .print-toolbar { text-align: center; padding: 16px; background: #f0f0f0; position: sticky; top: 0; z-index: 10; }
+  .print-root .print-toolbar button { margin: 6px; padding: 10px 24px; font-size: 16px; color: #fff; border: none; border-radius: 6px; cursor: pointer; }
+  .print-root .payslip { max-width: 600px; margin: 0 auto; padding: 30px 16px; }
+  .print-root .page-break { page-break-after: always; break-after: page; }
+  .print-root h1 { text-align: center; font-size: 20px; font-weight: bold; border-bottom: 3px double #333; padding-bottom: 10px; }
+  .print-root .info { display: flex; justify-content: space-between; margin: 15px 0; }
+  .print-root table { width: 100%; border-collapse: collapse; margin: 10px 0; }
+  .print-root th, .print-root td { border: 1px solid #333; padding: 6px 10px; }
+  .print-root th { background: #f0f0f0; text-align: left; width: 45%; font-weight: bold; }
+  .print-root td { text-align: right; }
+  .print-root .section-title td { background: #333; color: #fff; text-align: center; font-weight: bold; }
+  .print-root .total-row th, .print-root .total-row td { background: #fff8e1; font-weight: bold; font-size: 15px; }
+  .print-root .net-row th, .print-root .net-row td { background: #e8f5e9; font-weight: bold; font-size: 18px; }
+  @media print {
+    body { background: #fff !important; display: block !important; min-height: 0 !important; padding: 0 !important; }
+    body > header, body > footer { display: none !important; }
+    .print-root { min-height: 0; }
+    .print-root .no-print { display: none !important; }
+    .print-root .payslip { padding: 0; }
+    .print-root { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+  `;
+
+  function openPrintView(title: string, label: string, list: PayslipData[]) {
+    const bodies = list.map((p, i) =>
+      `<div class="payslip${i < list.length - 1 ? ' page-break' : ''}">${buildPayslipBody(p)}</div>`
+    ).join('\n');
+    setPrintView({ title, label, bodies });
+    window.scrollTo(0, 0);
+  }
+
   function printPayslip(p: PayslipData) {
     const [y, m] = p.yearMonth.split('-');
-    const html = `<!DOCTYPE html>
-<html><head><meta charset="utf-8">
-<title>給与明細 ${p.employeeName} ${y}年${m}月</title>
-<style>
-  body { font-family: 'Hiragino Sans', 'Yu Gothic', sans-serif; max-width: 600px; margin: 40px auto; font-size: 14px; }
-  h1 { text-align: center; font-size: 20px; border-bottom: 3px double #333; padding-bottom: 10px; }
-  .info { display: flex; justify-content: space-between; margin: 15px 0; }
-  table { width: 100%; border-collapse: collapse; margin: 10px 0; }
-  th, td { border: 1px solid #333; padding: 6px 10px; }
-  th { background: #f0f0f0; text-align: left; width: 45%; }
-  td { text-align: right; }
-  .section-title { background: #333; color: #fff; text-align: center; font-weight: bold; }
-  .total-row th, .total-row td { background: #fff8e1; font-weight: bold; font-size: 15px; }
-  .net-row th, .net-row td { background: #e8f5e9; font-weight: bold; font-size: 18px; }
-  @media print { body { margin: 20px; } .no-print { display: none !important; } }
-</style></head><body>
-${buildPayslipBody(p)}
-<div class="no-print" style="text-align:center;margin:30px 0;">
-  <button onclick="window.print()" style="padding:10px 30px;font-size:16px;background:#333;color:#fff;border:none;border-radius:6px;cursor:pointer;margin:0 10px;">印刷 / PDF保存</button>
-  <button onclick="window.close()" style="padding:10px 30px;font-size:16px;background:#666;color:#fff;border:none;border-radius:6px;cursor:pointer;margin:0 10px;">閉じる</button>
-</div>
-</body></html>`;
-
-    const w = window.open('', '_blank');
-    if (w) { w.document.write(html); w.document.close(); }
+    openPrintView(`給与明細 ${p.employeeName} ${y}年${m}月`, `${p.employeeName} ${y}年${parseInt(m)}月分`, [p]);
   }
 
   function printAllPayslips() {
     const [y, m] = month.split('-');
-    const bodies = payslips.map((p, i) =>
-      `<div class="payslip${i < payslips.length - 1 ? ' page-break' : ''}">${buildPayslipBody(p)}</div>`
-    ).join('\n');
-
-    const html = `<!DOCTYPE html>
-<html><head><meta charset="utf-8">
-<title>給与明細 全員 ${y}年${m}月</title>
-<style>
-  body { font-family: 'Hiragino Sans', 'Yu Gothic', sans-serif; font-size: 14px; }
-  .payslip { max-width: 600px; margin: 40px auto; }
-  .page-break { page-break-after: always; }
-  h1 { text-align: center; font-size: 20px; border-bottom: 3px double #333; padding-bottom: 10px; }
-  .info { display: flex; justify-content: space-between; margin: 15px 0; }
-  table { width: 100%; border-collapse: collapse; margin: 10px 0; }
-  th, td { border: 1px solid #333; padding: 6px 10px; }
-  th { background: #f0f0f0; text-align: left; width: 45%; }
-  td { text-align: right; }
-  .section-title { background: #333; color: #fff; text-align: center; font-weight: bold; }
-  .total-row th, .total-row td { background: #fff8e1; font-weight: bold; font-size: 15px; }
-  .net-row th, .net-row td { background: #e8f5e9; font-weight: bold; font-size: 18px; }
-  @media print { .no-print { display: none !important; } }
-</style></head><body>
-<div class="no-print" style="text-align:center;padding:20px;background:#f0f0f0;position:sticky;top:0;z-index:10;">
-  <strong>${y}年${parseInt(m)}月分 全${payslips.length}名</strong>
-  <button onclick="window.print()" style="margin-left:20px;padding:10px 30px;font-size:16px;background:#333;color:#fff;border:none;border-radius:6px;cursor:pointer;">全員分を印刷 / PDF保存</button>
-  <button onclick="window.close()" style="margin-left:10px;padding:10px 20px;font-size:16px;background:#666;color:#fff;border:none;border-radius:6px;cursor:pointer;">閉じる</button>
-</div>
-${bodies}
-</body></html>`;
-
-    const w = window.open('', '_blank');
-    if (w) { w.document.write(html); w.document.close(); }
+    openPrintView(`給与明細 全員 ${y}年${m}月`, `${y}年${parseInt(m)}月分 全${payslips.length}名`, payslips);
   }
 
+  // 印刷プレビュー表示中は、PDF保存時のファイル名になるようページ名を切り替える
+  useEffect(() => {
+    if (!printView) return;
+    const prev = document.title;
+    document.title = printView.title;
+    return () => { document.title = prev; };
+  }, [printView]);
+
   const selected = payslips.find(p => p.employeeId === selectedEmp);
+
+  if (printView) {
+    return (
+      <div className="print-root">
+        <style dangerouslySetInnerHTML={{ __html: PRINT_CSS }} />
+        <div className="print-toolbar no-print">
+          <strong>{printView.label}</strong>
+          <div>
+            <button onClick={() => window.print()} style={{ background: '#333' }}>印刷 / PDF保存</button>
+            <button onClick={() => setPrintView(null)} style={{ background: '#666' }}>戻る</button>
+          </div>
+        </div>
+        <div dangerouslySetInnerHTML={{ __html: printView.bodies }} />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gray-100">
@@ -362,7 +370,7 @@ ${bodies}
                       )}
                       {selected.fineAmount > 0 && (
                         <div className="flex justify-between text-red-600">
-                          <span>罰金{selected.fineReason ? `（${selected.fineReason}}）` : ''}</span>
+                          <span>罰金{selected.fineReason ? `（${selected.fineReason}）` : ''}</span>
                           <span>{selected.fineAmount.toLocaleString()}</span>
                         </div>
                       )}

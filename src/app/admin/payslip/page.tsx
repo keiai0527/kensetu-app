@@ -151,7 +151,7 @@ export default function PayslipPage() {
   function buildPayslipBody(p: PayslipData): string {
     const [y, m] = p.yearMonth.split('-');
     return `
-<h1>給 与 明 細 書</h1>
+<h1>下請け代金支払い書</h1>
 <div class="info">
   <div><strong>${esc(p.employeeName)}</strong>${p.employeeNameVi ? ` (${esc(p.employeeNameVi)})` : ''} 様</div>
   <div>${y}年${parseInt(m)}月分</div>
@@ -291,12 +291,12 @@ export default function PayslipPage() {
 
   function printPayslip(p: PayslipData) {
     const [y, m] = p.yearMonth.split('-');
-    openPrintView(`給与明細 ${p.employeeName} ${y}年${m}月`, `${p.employeeName} ${y}年${parseInt(m)}月分`, [p]);
+    openPrintView(`下請け代金支払い書 ${p.employeeName} ${y}年${m}月`, `${p.employeeName} ${y}年${parseInt(m)}月分`, [p]);
   }
 
   function printAllPayslips() {
     const [y, m] = month.split('-');
-    openPrintView(`給与明細 全員 ${y}年${m}月`, `${y}年${parseInt(m)}月分 全${payslips.length}名`, payslips);
+    openPrintView(`下請け代金支払い書 全員 ${y}年${m}月`, `${y}年${parseInt(m)}月分 全${payslips.length}名`, payslips);
   }
 
   // 印刷プレビュー表示中は、PDF保存時のファイル名になるようページ名を切り替える

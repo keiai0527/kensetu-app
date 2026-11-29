@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 
 type PayslipData = {
@@ -43,6 +43,12 @@ export default function PayslipPage() {
   const [selectedEmp, setSelectedEmp] = useState<string | null>(null);
   // 印刷プレビュー（別ウィンドウを使わず、同じ画面内で表示する）
   const [printView, setPrintView] = useState<{ title: string; label: string; bodies: string } | null>(null);
+  // PDF作成（スマホのアプリ表示など、印刷画面が開けない環境向け）
+  const [pdfStatus, setPdfStatus] = useState<'idle' | 'making' | 'ready' | 'error'>('idle');
+  const [pdfProgress, setPdfProgress] = useState('');
+  const [pdfFile, setPdfFile] = useState<File | null>(null);
+  const [pdfMessage, setPdfMessage] = useState('');
+  const slipsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (sessionStorage.getItem('admin_logged_in') !== 'true') {
@@ -215,7 +221,72 @@ export default function PayslipPage() {
       `<div class="payslip${i < list.length - 1 ? ' page-break' : ''}">${buildPayslipBody(p)}</div>`
     ).join('\n');
     setPrintView({ title, label, bodies });
+    setPdfStatus('idle'); setPdfFile(null); setPdfProgress(''); setPdfMessage('');
     window.scrollTo(0, 0);
+  }
+
+  // 表示中の明細を1人1ページのPDFにする（A4縦）
+  async function makePdf() {
+    if (!printView || !slipsRef.current) return;
+    setPdfStatus('making'); setPdfMessage('');
+    try {
+      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')]);
+      const slips = Array.from(slipsRef.current.querySelectorAll<HTMLElement>('.payslip'));
+      const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+      const pageW = 210, pageH = 297, marginX = 20, marginTop = 15;
+      // 画面幅に左右されないよう、画面外に固定幅の作業用の枠を作ってそこで画像化する
+      const stage = document.createElement('div');
+      stage.className = 'print-root';
+      stage.style.cssText = 'position:fixed;left:-10000px;top:0;width:600px;min-height:0;background:#fff;';
+      document.body.appendChild(stage);
+      try {
+        for (let i = 0; i < slips.length; i++) {
+          setPdfProgress(`${i + 1} / ${slips.length}`);
+          stage.innerHTML = `<div class="payslip" style="padding:0;max-width:none;">${slips[i].innerHTML}</div>`;
+          const canvas = await html2canvas(stage, { scale: 2, backgroundColor: '#ffffff', logging: false });
+          let w = pageW - marginX * 2;
+          let h = (canvas.height / canvas.width) * w;
+          const maxH = pageH - marginTop * 2;
+          if (h > maxH) { w = w * (maxH / h); h = maxH; }
+          if (i > 0) pdf.addPage();
+          pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', (pageW - w) / 2, marginTop, w, h);
+        }
+      } finally {
+        stage.remove();
+      }
+      const name = `${printView.title.replace(/\s+/g, '_')}.pdf`;
+      setPdfFile(new File([pdf.output('blob')], name, { type: 'application/pdf' }));
+      setPdfStatus('ready');
+    } catch (e) {
+      console.error(e);
+      setPdfStatus('error');
+      setPdfMessage('PDFの作成に失敗しました。もう一度お試しください。');
+    }
+  }
+
+  function canSharePdf(): boolean {
+    if (!pdfFile || typeof navigator === 'undefined' || !navigator.canShare) return false;
+    try { return navigator.canShare({ files: [pdfFile] }); } catch { return false; }
+  }
+
+  // 共有メニュー（プリント・LINE・ファイルに保存など）を開く
+  async function sharePdf() {
+    if (!pdfFile) return;
+    try {
+      await navigator.share({ files: [pdfFile], title: pdfFile.name });
+    } catch (e: any) {
+      if (e?.name !== 'AbortError') setPdfMessage('共有メニューを開けませんでした。「PDFを開く」をお試しください。');
+    }
+  }
+
+  // PDFを端末に保存／表示する
+  function openPdf() {
+    if (!pdfFile) return;
+    const url = URL.createObjectURL(pdfFile);
+    const a = document.createElement('a');
+    a.href = url; a.download = pdfFile.name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
 
   function printPayslip(p: PayslipData) {
@@ -248,8 +319,24 @@ export default function PayslipPage() {
             <button onClick={() => window.print()} style={{ background: '#333' }}>印刷 / PDF保存</button>
             <button onClick={() => setPrintView(null)} style={{ background: '#666' }}>戻る</button>
           </div>
+          <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid #ccc' }}>
+            <div style={{ fontSize: 12, color: '#555' }}>スマホで印刷画面が開かないときはこちら</div>
+            {pdfStatus === 'idle' || pdfStatus === 'error' ? (
+              <button onClick={makePdf} style={{ background: '#1d4ed8' }}>PDFを作る</button>
+            ) : pdfStatus === 'making' ? (
+              <button disabled style={{ background: '#93a3c8' }}>PDF作成中… {pdfProgress}</button>
+            ) : (
+              <>
+                {canSharePdf() && (
+                  <button onClick={sharePdf} style={{ background: '#16a34a' }}>共有・プリント</button>
+                )}
+                <button onClick={openPdf} style={{ background: '#1d4ed8' }}>PDFを開く / 保存</button>
+              </>
+            )}
+            {pdfMessage && <div style={{ fontSize: 13, color: '#b91c1c' }}>{pdfMessage}</div>}
+          </div>
         </div>
-        <div dangerouslySetInnerHTML={{ __html: printView.bodies }} />
+        <div ref={slipsRef} dangerouslySetInnerHTML={{ __html: printView.bodies }} />
       </div>
     );
   }

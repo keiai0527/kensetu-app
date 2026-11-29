@@ -156,7 +156,6 @@ export default function PayslipPage() {
   <div><strong>${esc(p.employeeName)}</strong>${p.employeeNameVi ? ` (${esc(p.employeeNameVi)})` : ''} 様</div>
   <div>${y}年${parseInt(m)}月分</div>
 </div>
-<div style="text-align:right;font-size:12px;color:#666;">出勤日数: ${p.workDays}日（日勤${p.dayCount} / 夜勤${p.nightCount}）${p.overtimeHours > 0 ? ` / 残業${p.overtimeHours}h` : ''}</div>
 
 <table>
   <tr class="section-title"><td colspan="2">【支給】</td></tr>

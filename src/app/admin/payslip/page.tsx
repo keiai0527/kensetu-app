@@ -148,7 +148,7 @@ export default function PayslipPage() {
 
 <table>
   <tr class="section-title"><td colspan="2">【支給】</td></tr>
-  <tr><th>基本給（${p.baseDailyWage.toLocaleString()}円 × ${p.dayCount}日）</th><td>${p.basicSalary.toLocaleString()}</td></tr>
+  <tr><th>応援代金（${p.baseDailyWage.toLocaleString()}円 × ${p.dayCount}日）</th><td>${p.basicSalary.toLocaleString()}</td></tr>
   ${p.nightCount > 0 ? `<tr><th>夜勤（${p.nightWage.toLocaleString()}円 × ${p.nightCount}日）</th><td>${p.nightPay.toLocaleString()}</td></tr>` : ''}
   ${p.overtimePay > 0 ? `<tr><th>残業手当（${p.overtimeHours}h）</th><td>${p.overtimePay.toLocaleString()}</td></tr>` : ''}
   ${p.positionAllowance > 0 ? `<tr><th>職務手当</th><td>${p.positionAllowance.toLocaleString()}</td></tr>` : ''}
@@ -313,7 +313,7 @@ ${bodies}
                     <h3 className="text-sm font-bold text-blue-700 border-b border-blue-200 pb-1 mb-2">【支給】</h3>
                     <div className="space-y-1 text-sm">
                       <div className="flex justify-between">
-                        <span>基本給（{selected.baseDailyWage.toLocaleString()}×{selected.dayCount}日）</span>
+                        <span>応援代金（{selected.baseDailyWage.toLocaleString()}×{selected.dayCount}日）</span>
                         <span>{selected.basicSalary.toLocaleString()}</span>
                       </div>
                       {selected.nightCount > 0 && (

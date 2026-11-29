@@ -240,7 +240,7 @@ export default function PayrollPage() {
                         <h4 className="text-sm font-bold text-blue-700 mb-2">【支給】</h4>
                         <div className="space-y-1 text-sm">
                           <div className="flex justify-between">
-                            <span>基本給（{item.baseDailyWage.toLocaleString()}×{item.dayCount}日）</span>
+                            <span>応援代金（{item.baseDailyWage.toLocaleString()}×{item.dayCount}日）</span>
                             <span className="font-bold">{item.basicSalary.toLocaleString()}</span>
                           </div>
                           {item.nightCount > 0 && (
